@@ -3,6 +3,7 @@
 #include <LittleFS.h>
 
 #define BUTTON_PIN 14
+#define BUTTON_PIN_1 26
 
 // LV_IMG_DECLARE(omnitrix_static);
 // LV_IMG_DECLARE(ao_01)
@@ -12,16 +13,27 @@ LV_IMG_DECLARE(oa_03)
 LV_IMG_DECLARE(oa_04)
 LV_IMG_DECLARE(oa_05)
 LV_IMG_DECLARE(oa_06)
-LV_IMG_DECLARE(heatblast)
+
+// aliens
+LV_IMG_DECLARE(heatBlast)
+LV_IMG_DECLARE(fourArms)
+LV_IMG_DECLARE(ghostFreak)
+LV_IMG_DECLARE(ripJaws)
+LV_IMG_DECLARE(xlr8)
+
+// consts
+const int ALIEN_COUNT = 5;
 
 bool played_animation = false;
 int watchopen = 0;
+unsigned long timer = 0;
 
 unsigned long lastButtonPress = 0;
 unsigned long buttonPressDelay = 500;
 bool buttonPressed = false;
+int buttonIndex;
 
-lv_obj_t* currentAlien = NULL;
+lv_obj_t* alienImgObj = NULL;
 
 // static const lv_img_dsc_t* open_frames[] = {
 //     &omnitrix_static,     // closed state (frame 0)
@@ -63,6 +75,16 @@ static const lv_img_dsc_t* close_frames[] = {
     &oa_01
 };
 
+static const lv_img_dsc_t* aliens[] = {
+    &heatBlast,
+    &fourArms,
+    &ghostFreak,
+    &ripJaws,
+    &xlr8
+};
+
+int currentAlien = 0;
+
 #define BUF_SIZE 240 * 50
 uint8_t lv_buffer[BUF_SIZE];
 
@@ -70,7 +92,9 @@ static lv_obj_t* open_anim_obj = nullptr;
 lv_obj_t* animimg0 = NULL; 
 
 void buttonInterrupt();
+void buttonInterrupt1();
 void open_animation_event(lv_anim_t* e);
+void nextAlien();
 
 /* Tick source, tell LVGL how much time (milliseconds) has passed */
 static uint32_t my_tick(void)
@@ -108,6 +132,9 @@ void setup() {
     /* Initialize LVGL */
     pinMode(BUTTON_PIN, INPUT_PULLUP);
     attachInterrupt(BUTTON_PIN, buttonInterrupt, FALLING);
+
+    pinMode(BUTTON_PIN_1, INPUT_PULLUP);
+    attachInterrupt(BUTTON_PIN_1, buttonInterrupt1, FALLING);
 
     if (!LittleFS.begin(true)) {
         Serial.println("Error mounting LittleFS.");
@@ -150,22 +177,30 @@ void loop() {
     lv_timer_handler(); // Update the UI-
     delay(5);
     if (buttonPressed) {
-        // play_open_animation();
-        Serial.println("in here");
-        if (!watchopen) {
-            play_open_animation();
-            watchopen = 1;
-            // if (currentAlien == NULL) {
-            //     currentAlien = lv_img_create(lv_scr_act());
-            // }
-            // lv_img_set_src(currentAlien, &heatblast);
-            // lv_obj_center(currentAlien);
-        }
-        else {
-            play_close_animation();
-            lv_obj_del(currentAlien);
-            currentAlien = NULL;
-            watchopen = 0;
+        switch (buttonIndex) {
+            case 0:
+                // open and close the watch
+                if (!watchopen) {
+                    play_open_animation();
+                    watchopen = 1;
+                    // if (currentAlien == NULL) {
+                    //     currentAlien = lv_img_create(lv_scr_act());
+                    // }
+                    // lv_img_set_src(currentAlien, &heatblast);
+                    // lv_obj_center(currentAlien);
+                }
+                else {
+                    play_close_animation();
+                    lv_obj_del(alienImgObj);
+                    alienImgObj = NULL;
+                    watchopen = 0;
+                }
+                break;
+            case 1:
+                // switch alien
+                nextAlien();
+                break;
+
         }
         buttonPressed = false;
         Serial.println(watchopen);
@@ -173,22 +208,44 @@ void loop() {
 }
 
 void buttonInterrupt() {
-    Serial.println("button pressed");
   if (millis() - lastButtonPress >= buttonPressDelay) {
     buttonPressed = true;
     lastButtonPress = millis();
+    buttonIndex = 0;
   }
-//   delay(500);
+}
+
+void buttonInterrupt1() {
+  if (millis() - lastButtonPress >= buttonPressDelay) {
+    buttonPressed = true;
+    lastButtonPress = millis();
+    buttonIndex = 1;
+  }
 }
 
 void open_animation_event(lv_anim_t* e) {
     Serial.println("callback called");
 
     if (watchopen) {
-        if (currentAlien == NULL) {
-            currentAlien = lv_img_create(lv_scr_act());
+        if (alienImgObj == NULL) {
+            alienImgObj = lv_img_create(lv_scr_act());
         }
-        lv_img_set_src(currentAlien, &heatblast);
-        lv_obj_center(currentAlien);
+        lv_img_set_src(alienImgObj, aliens[currentAlien]);
+        lv_obj_center(alienImgObj);
     }
+}
+
+void nextAlien() {
+    if (alienImgObj == NULL) {
+        Serial.println("No aliens image obj");
+        return;
+    }
+    if (currentAlien == ALIEN_COUNT-1) {
+        currentAlien = 0;
+    }
+    else {
+        currentAlien+=1;
+    }
+    Serial.println(currentAlien);
+    lv_img_set_src(alienImgObj, aliens[currentAlien]);
 }
